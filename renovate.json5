@@ -1,30 +1,13 @@
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
-
-  // Layer 1 (mechanical) config. The research/orchestration layer lives in docs/upgrades/.
-  // Renovate detects pins and opens bump PRs, the per-PR impact brief (docs/upgrades/RUNBOOK.md) decides what actually
-  // merges.
-  extends: [
-    "config:best-practices",
-    "config:js-lib",
-    ":semanticCommits",
-    ":semanticCommitTypeAll(chore)",
-    ":label(dependencies)",
-    ":timezone(Europe/Tallinn)",
-    "schedule:weekly",
-    ":approveMajorUpdates",
-  ],
+  extends: ["local>skyltmax/renovate-config", ":pinOnlyDevDependencies"],
 
   packageRules: [
     // --- regenerate both pnpm lockfiles after every npm update (INTERACTIONS §7) ---
     // fixture/ consumes this package as `file:..`, which Renovate skips, and its lockfile snapshots the root's
-    // dependency tree — so a root-only bump leaves fixture/pnpm-lock.yaml stale and pnpm 12 fails the fixture job's
-    // frozen install (`local dependency "@signmax/config" at ".." is outdated`, PR #57). The root re-run is a no-op
-    // after a normal bump; on lockfile maintenance it is meant to restore the pnpm `packageManagerDependencies`
-    // document that Renovate's own run has been dropping (PR #56, #59 — locally it does; unconfirmed under CE).
-    // Both commands must match `allowedCommands` in the CE server config
-    // (skyltmax/infra `terraform/main/renovate.tf`), else Renovate reports an artifact error on the PR.
-    // installTools takes the latest pnpm; pnpm switches itself to the `packageManager` version.
+    // dependency tree, so a root-only bump leaves fixture/pnpm-lock.yaml stale and pnpm 12 fails the fixture job's
+    // frozen install (PR #57). Both commands must match `allowedCommands` in the CE server config
+    // (skyltmax/infra `terraform/main/renovate.tf`).
     {
       matchManagers: ["npm"],
       postUpgradeTasks: {
@@ -38,34 +21,13 @@
       },
     },
 
-    // --- ruby-version in the workflows stays at minor precision ---
-    // `ruby-version: "4.0"` makes ruby/setup-ruby install the latest 4.0.x, so CI floats patches with the devcontainer
-    // image instead of pinning one. Renovate would rewrite it to a full patch version (4.0 -> 4.0.6); disabling patch
-    // updates keeps the float. Minors still PR — as a full version, since no versioning preserves 2-part precision for
-    // this datasource — trim the proposed value back to X.Y on the branch (INTERACTIONS §9).
+    // --- ruby-version in the workflows stays at minor precision (INTERACTIONS §9) ---
+    // `ruby-version: "4.0"` makes ruby/setup-ruby float patches; Renovate would rewrite it to a full patch version.
     {
       matchManagers: ["github-actions"],
       matchDepNames: ["ruby"],
       matchUpdateTypes: ["patch"],
       enabled: false,
-    },
-
-    // --- Harbor image: built in skyltmax/infra, tracked here ---
-    // The CHANGELOG_DISPLAYED_<N> marker in .devcontainer/boot.sh still needs a manual commit on the PR, and a Ruby
-    // change in the image needs the GEMS_ALREADY_RESET_<N> marker bumped too (INTERACTIONS §1). Tags carry
-    // <upstream>-<N> rebuild suffixes, which docker versioning would misread as a compatibility suffix — regex
-    // versioning treats <N> as a build counter, so 4.0.6-30 -> 4.0.6-31 is an update.
-    {
-      matchPackageNames: ["harbor.signmax.cloud/**"],
-      groupName: "harbor images",
-      addLabels: ["cross-repo/infra"],
-      versioning: "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-(?<build>\\d+)$",
-    },
-    // The devcontainer image is tagged with the bare build counter (devcontainer:38). Captured as `patch`, not `major`,
-    // so a rebuild stays a patch update in the group instead of queueing on the dashboard via :approveMajorUpdates.
-    {
-      matchPackageNames: ["harbor.signmax.cloud/library/devcontainer"],
-      versioning: "regex:^(?<patch>\\d+)$",
     },
   ],
 }

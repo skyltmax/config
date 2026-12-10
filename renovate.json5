@@ -21,6 +21,15 @@
       },
     },
 
+    // --- oxlint and oxfmt move together (INTERACTIONS §2, §3) ---
+    // Both are released from oxc-project/oxc on the same day and both are peers; one branch keeps the root pins, the
+    // fixture pins and any peer widen in a single brief.
+    {
+      matchManagers: ["npm"],
+      matchPackageNames: ["oxlint", "oxfmt"],
+      groupName: "oxc",
+    },
+
     // --- ruby-version in the workflows stays at minor precision (INTERACTIONS §9) ---
     // `ruby-version: "4.0"` makes ruby/setup-ruby float patches; Renovate would rewrite it to a full patch version.
     {

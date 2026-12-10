@@ -55,19 +55,19 @@ config from the **default branch only**, so the order matters:
 ## The gate: brief every PR before merging
 
 **Version numbers don't decide safety.** A `1.x` minor can break us, a `0.x` minor is often trivial, maintainers
-under-label breaking changes, and "breaking" here also depends on how _consumers_ use the thing — the plugin roster is
-the product (§3). The config carries no risk heuristics beyond major-gating; the brief is the gate.
+under-label breaking changes, and "breaking" here also depends on how _consumers_ use the thing — the rule list is the
+product (§3). The config carries no risk heuristics beyond major-gating; the brief is the gate.
 
 - **Early Monday (00:00–03:59, Europe/Tallinn):** the batch arrives, one PR per dependency. The only groups are the
-  preset monorepo sets (eslint + `@eslint/js`; react + `@types/react` + `eslint-plugin-react-hooks`;
-  `typescript-eslint`; `vitest`) and `harbor images`. Majors — including `engines` floor-raises, which only surface as
-  majors — queue on the Dependency Dashboard. Default rate limits (2 PRs/hour in the 4-hour window) can spill a big week
-  to next Monday; the dashboard's checkboxes force-create.
+  preset monorepo sets (react + `@types/react`; `vitest`), the `oxc` group (`oxlint`, `oxfmt`, set in `renovate.json5`)
+  and `harbor images`. Majors — including `engines` floor-raises, which only surface as majors — queue on the Dependency
+  Dashboard. Default rate limits (2 PRs/hour in the 4-hour window) can spill a big week to next Monday; the dashboard's
+  checkboxes force-create.
 - **No automerge, anywhere.** Every PR — including lockfile maintenance — waits for a brief + a human.
 
 ### Working a batch
 
-1. Brief each PR, dependency by dependency: release notes vs the surface we use (`eslint.js`, `prettier.js`,
+1. Brief each PR, dependency by dependency: release notes vs the surface we use (`oxlint.js`, `oxfmt.js`,
    `rubocop*.yml`, `tests/`), the dep's role (peer = consumer contract; `dependencies` = shipped to consumers;
    `devDependencies` = ours), and `INTERACTIONS.md`. Verdict: merge clean / merge with steps / hold with a reason.
 2. Merge lowest blast radius first: dev tooling and actions → devcontainer image → the roster (`dependencies`) →
@@ -86,11 +86,11 @@ the product (§3). The config carries no risk heuristics beyond major-gating; th
    ```
    Confirm all dependency blocks + `engines` extract from both `package.json` files, `Gemfile` extracts (the gemspec
    does not — §6), the workflows yield actions _and_ `uses-with` versions, and the devcontainer pin extracts.
-2. **Grouping:** `--dry-run=lookup` prints a branch per update. Expected shape: eslint + `@eslint/js` + fixture pin on
-   one `eslint-monorepo` branch (the major variant also carries the peer widen); a `typescript` major carries both pins
-   plus the peer widen with no custom rule (same-name deps always share a branch per update type); each plugin on its
-   own branch. A same-version pair (eslint/`@eslint/js`, react/`@types/react`) arriving split means a preset group
-   stopped matching.
+2. **Grouping:** `--dry-run=lookup` prints a branch per update. Expected shape: `oxlint`/`oxfmt` + fixture pins on one
+   `oxc` branch (`renovate.json5` groups them; an out-of-range release also carries the peer widen, §2); the
+   `typescript7` alias and the fixture's `typescript` pin together (same package); `tsrs` + fixture pin on its own
+   branch; each JS plugin on its own branch. A same-version pair (react/`@types/react`) arriving split means a preset
+   group stopped matching.
 3. **Peer ranges:** peers widen, so peer-CLI minors raise no PR — they flow via `lockFileMaintenance`. A PR that narrows
    or raises a peer floor is a breaking release, never routine (§2).
 4. **Ruby:** no per-gem PRs at all — every gem, including the gemspec-declared ones, moves inside the weekly

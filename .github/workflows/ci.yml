@@ -109,61 +109,61 @@ jobs:
         shell: bash
         run: |
           set +e
-          ESLINT_OUTPUT=$(pnpm exec eslint src --max-warnings=0 --format json)
+          OXLINT_OUTPUT=$(pnpm exec oxlint --max-warnings 0 --format json src)
           status=$?
           set -e
 
-          echo "$ESLINT_OUTPUT"
+          echo "$OXLINT_OUTPUT"
 
           if [ "$status" -eq 0 ]; then
             echo "::error::Fixture lint unexpectedly passed"
             exit 1
           fi
 
-          export ESLINT_JSON="$ESLINT_OUTPUT"
+          export OXLINT_JSON="$OXLINT_OUTPUT"
           node <<'NODE'
-            const raw = process.env.ESLINT_JSON
+            const raw = process.env.OXLINT_JSON
             if (!raw) {
-              console.error('::error::Missing ESLint JSON output')
+              console.error('::error::Missing oxlint JSON output')
               process.exit(1)
             }
-            const reports = JSON.parse(raw)
-            const messages = reports.flatMap(report => report.messages ?? [])
-            const hasTypeImports = messages.some(message => message.ruleId === '@typescript-eslint/consistent-type-imports')
-            const hasFloatingPromises = messages.some(message => message.ruleId === '@typescript-eslint/no-floating-promises')
-            const hasPrettier = messages.some(message => message.ruleId === 'prettier/prettier' && /text-red-500/.test(message.message))
-            // The React roster moved to @eslint-react in 3.0.0; one plain rule and one type-aware rule prove both
-            // halves of that wiring (INTERACTIONS §11).
-            const hasReactRule = messages.some(message => message.ruleId === '@eslint-react/dom-no-missing-button-type')
-            const hasTypeAwareReactRule = messages.some(message => message.ruleId === '@eslint-react/no-leaked-conditional-rendering')
-            // eslint-plugin-jsx-a11y-x replaced eslint-plugin-jsx-a11y in 4.0.0; the rule namespace is what consumers see.
-            const hasA11yRule = messages.some(message => message.ruleId === 'jsx-a11y-x/alt-text')
-            if (!hasTypeImports) {
-              console.error('::error::Expected consistent-type-imports lint error was not reported')
-              process.exit(1)
+            const codes = new Set(JSON.parse(raw).diagnostics.map(diagnostic => diagnostic.code))
+            // One rule per source of rules. The JS plugins matter most: when one fails to load, oxlint drops its
+            // diagnostics for the file instead of failing the run (INTERACTIONS §3).
+            const expected = {
+              'typescript(consistent-type-imports)': 'native TypeScript rule',
+              'typescript(no-floating-promises)': 'type-aware rule (tsrs)',
+              'jsx-a11y(alt-text)': 'native JSX a11y rule',
+              '@eslint-react(dom-no-missing-button-type)': '@eslint-react JS plugin',
+              'testing-library(no-container)': 'eslint-plugin-testing-library JS plugin',
+              'jest-dom(prefer-in-document)': 'eslint-plugin-jest-dom JS plugin',
             }
-            if (!hasFloatingPromises) {
-              console.error('::error::Expected no-floating-promises lint error was not reported')
-              process.exit(1)
+            const missing = Object.entries(expected).filter(([code]) => !codes.has(code))
+            for (const [code, source] of missing) {
+              console.error(`::error::Expected ${code} (${source}) was not reported`)
             }
-            if (!hasPrettier) {
-              console.error('::error::Expected Prettier lint error for Tailwind ordering was not reported')
-              process.exit(1)
-            }
-            if (!hasReactRule) {
-              console.error('::error::Expected @eslint-react/dom-no-missing-button-type lint error was not reported')
-              process.exit(1)
-            }
-            if (!hasTypeAwareReactRule) {
-              console.error('::error::Expected type-aware @eslint-react/no-leaked-conditional-rendering lint error was not reported')
-              process.exit(1)
-            }
-            if (!hasA11yRule) {
-              console.error('::error::Expected jsx-a11y-x/alt-text lint error was not reported')
-              process.exit(1)
-            }
-            console.log('✅ Expected lint issues detected (type-only imports, floating promises, Tailwind ordering, React rules, JSX a11y)')
+            if (missing.length > 0) process.exit(1)
+            console.log(`✅ Expected lint issues detected: ${Object.values(expected).join(', ')}`)
           NODE
+
+      - name: Format should report errors
+        working-directory: fixture
+        shell: bash
+        run: |
+          if pnpm exec oxfmt --check; then
+            echo "::error::Fixture format check unexpectedly passed"
+            exit 1
+          fi
+
+          # The deliberate Tailwind ordering issue in button.tsx must come back sorted by the shared config.
+          FORMATTED=$(pnpm exec oxfmt --stdin-filepath src/ui/button.tsx < src/ui/button.tsx)
+          if [[ "$FORMATTED" != *'className="flex bg-blue-200 p-2 text-red-500"'* ]]; then
+            echo "$FORMATTED"
+            echo "::error::Expected oxfmt to sort the Tailwind classes in src/ui/button.tsx"
+            exit 1
+          fi
+
+          echo "✅ Format failure detected and Tailwind classes sorted"
 
       - name: Typecheck should report errors
         working-directory: fixture
@@ -188,6 +188,12 @@ jobs:
 
           if [[ "$TSC_OUTPUT" != *"Type 'string | undefined' is not assignable to type 'string'."* ]]; then
             echo "::error::Expected noUncheckedIndexedAccess type mismatch was not reported"
+            exit 1
+          fi
+
+          # Consumers keep oxlint.config.ts and oxfmt.config.ts inside their tsconfig, so the exports need types.
+          if [[ "$TSC_OUTPUT" == *"oxlint.config.ts"* || "$TSC_OUTPUT" == *"oxfmt.config.ts"* ]]; then
+            echo "::error::The fixture's oxlint.config.ts or oxfmt.config.ts does not typecheck"
             exit 1
           fi
 

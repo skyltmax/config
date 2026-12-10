@@ -1,64 +1,100 @@
-import { format } from "prettier"
+import { existsSync } from "node:fs"
+import { isAbsolute } from "node:path"
 import { describe, expect, test } from "vitest"
 
-import { config as eslintConfig } from "../eslint.js"
-import { config as prettierConfig } from "../prettier.js"
+import { config as oxfmtConfig } from "../oxfmt.js"
+import { config as oxlintConfig } from "../oxlint.js"
 
-describe("prettier config", () => {
-  test("plugins are resolved to URLs inside this package, not bare names", async () => {
-    expect(prettierConfig.plugins).toHaveLength(2)
+// Every JS plugin oxlint.js loads, by package. All of them resolve from this package's own dependencies, so a missing
+// entry means a dependency or a path in oxlint.js broke — never a consumer misconfiguration.
+const EXPECTED_JS_PLUGINS = ["@eslint-react/eslint-plugin", "eslint-plugin-jest-dom", "eslint-plugin-testing-library"]
 
-    for (const plugin of prettierConfig.plugins) {
-      expect(plugin).toMatch(/^file:\/\//)
-      // a bare name would make prettier resolve from the consumer's context; a URL is import()-able from anywhere
+// Rule prefix → the plugin that provides it. Core rules have no prefix.
+const RULE_PREFIX_PLUGINS = {
+  "@eslint-react": "@eslint-react/eslint-plugin",
+  import: "import",
+  "jest-dom": "eslint-plugin-jest-dom",
+  "jsx-a11y": "jsx-a11y",
+  react: "react",
+  "testing-library": "eslint-plugin-testing-library",
+  typescript: "typescript",
+  vitest: "vitest",
+}
+
+const allRuleNames = [
+  ...Object.keys(oxlintConfig.rules),
+  ...oxlintConfig.overrides.flatMap(override => Object.keys(override.rules ?? {})),
+]
+
+const prefixOf = rule => {
+  const slash = rule.lastIndexOf("/")
+  return slash === -1 ? undefined : rule.slice(0, slash)
+}
+
+describe("oxlint config", () => {
+  test("JS plugins are absolute paths inside this package's dependencies, not bare names", async () => {
+    for (const plugin of oxlintConfig.jsPlugins) {
+      // A bare name would be resolved from the consumer's config file, where these packages are not installed.
+      expect(isAbsolute(plugin), `${plugin} is absolute`).toBe(true)
+      expect(existsSync(plugin), `${plugin} exists`).toBe(true)
       await expect(import(plugin)).resolves.toBeDefined()
     }
   })
 
-  // The vendored `ignored` parser (prettier-ignored-plugin.js) is how the shared config excludes files without a
-  // .prettierignore in the consumer's repo — it has to return the source byte for byte, whitespace included.
-  test("the ignored parser formats a file to exactly its input", async () => {
-    const source = "packages:\n  - 'apps/*'\n\n\n   trailing spaces   \n"
-
-    await expect(format(source, { parser: "ignored", plugins: prettierConfig.plugins })).resolves.toBe(source)
+  test("loads exactly the expected JS plugins", () => {
+    const loaded = EXPECTED_JS_PLUGINS.filter(name => oxlintConfig.jsPlugins.some(path => path.includes(`/${name}/`)))
+    expect(loaded).toEqual(EXPECTED_JS_PLUGINS)
+    expect(oxlintConfig.jsPlugins).toHaveLength(EXPECTED_JS_PLUGINS.length)
   })
 
-  test("the pnpm manifests are the globs routed to the ignored parser", () => {
-    const ignoredGlobs = prettierConfig.overrides
-      .filter(override => override.options.parser === "ignored")
-      .flatMap(override => override.files)
+  // oxlint ignores a rule's options in an override that does not itself enable the rule's plugin. Consumers set options
+  // on shared rules from their own overrides, so every plugin must be enabled at the top level.
+  test("every plugin a rule needs is enabled at the top level", () => {
+    const enabled = new Set(oxlintConfig.plugins)
+    for (const name of EXPECTED_JS_PLUGINS) enabled.add(name)
 
-    expect(ignoredGlobs).toEqual(["**/pnpm-lock.yaml", "**/pnpm-workspace.yaml"])
+    for (const override of oxlintConfig.overrides) {
+      expect(override.plugins, `override for ${override.files} enables plugins`).toBeUndefined()
+      expect(override.jsPlugins, `override for ${override.files} enables JS plugins`).toBeUndefined()
+    }
+
+    const prefixes = new Set(allRuleNames.map(prefixOf).filter(Boolean))
+    for (const prefix of prefixes) {
+      expect(RULE_PREFIX_PLUGINS[prefix], `unknown rule prefix ${prefix}`).toBeDefined()
+      expect(enabled.has(RULE_PREFIX_PLUGINS[prefix]), `plugin for ${prefix}/* rules`).toBe(true)
+    }
+  })
+
+  // oxlint's glob matcher has no extglob support, and an unsupported pattern silently matches nothing.
+  test("override globs use no extglob syntax", () => {
+    const globs = oxlintConfig.overrides.flatMap(override => [...override.files, ...(override.excludeFiles ?? [])])
+    for (const glob of globs) expect(glob, `glob ${glob}`).not.toMatch(/[?*+@!]\(/)
+  })
+
+  test("source files may not import test files, and test files are exempt", () => {
+    const guard = oxlintConfig.overrides.find(override => override.rules?.["no-restricted-imports"])
+    const [, { patterns }] = guard.rules["no-restricted-imports"]
+    expect(guard.excludeFiles).toEqual(patterns[0].group)
+  })
+
+  test("the type-aware React rule that oxlint cannot run is not enabled", () => {
+    expect(allRuleNames).not.toContain("@eslint-react/no-leaked-conditional-rendering")
   })
 })
 
-// Every plugin eslint.js loads, alphabetically. All of them resolve from this package's own dependencies, so a missing
-// entry means a dependency or an import in eslint.js broke — never a consumer misconfiguration.
-const EXPECTED_ESLINT_PLUGINS = [
-  "@eslint-react",
-  "@typescript-eslint",
-  "import",
-  "jest-dom",
-  "jsx-a11y-x",
-  "prettier",
-  "react-hooks",
-  "testing-library",
-  "vitest",
-]
+describe("oxfmt config", () => {
+  test("pnpm manifests are left as written", () => {
+    expect(oxfmtConfig.ignorePatterns).toEqual(["**/pnpm-lock.yaml", "**/pnpm-workspace.yaml"])
+  })
 
-describe("eslint config", () => {
-  test("exports a flat config array with every plugin loaded from our own dependencies", () => {
-    expect(Array.isArray(eslintConfig)).toBe(true)
-    expect(eslintConfig.length).toBeGreaterThan(0)
+  test("Tailwind classes are sorted in class attributes and class helpers", () => {
+    expect(oxfmtConfig.sortTailwindcss).toEqual({
+      attributes: ["class", "className"],
+      functions: ["clsx", "cn", "twcn"],
+    })
+  })
 
-    const plugins = new Map(eslintConfig.flatMap(entry => Object.entries(entry.plugins ?? {})))
-
-    for (const expected of EXPECTED_ESLINT_PLUGINS) {
-      // The value, not just the key: a failed import leaves the name in place with nothing behind it.
-      expect(plugins.get(expected), `plugin "${expected}" should be loaded`).toBeInstanceOf(Object)
-    }
-
-    // Exact roster, so adding or dropping a plugin has to be a deliberate edit to the list above.
-    expect([...plugins.keys()].sort()).toEqual(EXPECTED_ESLINT_PLUGINS)
+  test("package.json files are not reordered", () => {
+    expect(oxfmtConfig.sortPackageJson).toBe(false)
   })
 })

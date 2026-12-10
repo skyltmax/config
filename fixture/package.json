@@ -9,15 +9,15 @@
   },
   "packageManager": "pnpm@12.24.0",
   "scripts": {
-    "format": "prettier . --check",
-    "lint": "eslint src --max-warnings=0",
+    "format": "oxfmt --check",
+    "lint": "oxlint --max-warnings 0 src",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "@signmax/config": "file:..",
-    "eslint": "10.16.0",
-    "prettier": "3.10.1",
-    "typescript": "6.0.3"
-  },
-  "prettier": "@signmax/config/prettier"
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0",
+    "tsrs": "7.1.0-rc.1",
+    "typescript": "7.1.1-rc"
+  }
 }

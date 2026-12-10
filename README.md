@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/skyltmax/config/actions/workflows/ci.yml/badge.svg)](https://github.com/skyltmax/config/actions/workflows/ci.yml)
 
-**Reasonable ESLint, Prettier, TypeScript, and Rubocop configs.**
+**Reasonable oxlint, oxfmt, TypeScript, and Rubocop configs.**
 
 Based on <a href="https://github.com/epicweb-dev/config">@epic-web/config</a>.
 
@@ -11,15 +11,20 @@ Based on <a href="https://github.com/epicweb-dev/config">@epic-web/config</a>.
 ### JavaScript/TypeScript
 
 ```bash
-npm install --save-dev @signmax/config eslint prettier typescript
-# or
-pnpm add -D @signmax/config eslint prettier typescript
+pnpm add -D @signmax/config oxlint oxfmt tsrs typescript@7.1
 ```
 
-Every ESLint and Prettier plugin is a regular dependency of this package and resolves from here — consumers never
-declare plugins. The three CLIs are peer dependencies with version ranges (see [`peerDependencies`](package.json)): they
-must live in your project root so the `eslint`/`prettier`/`tsc` binaries and your editor's extensions can find them.
-Plugin versions are owned and tested in this repo and arrive via ordinary `@signmax/config` releases.
+The four CLIs live in your project root so their binaries and your editor's Oxc extension can find them. `oxlint`,
+`oxfmt` and `tsrs` are peer dependencies with version ranges (see [`peerDependencies`](package.json)). `tsrs` runs
+oxlint's type-aware rules on its own TypeScript 7.1 compiler; oxlint looks for it in your project's `node_modules/.bin`.
+
+The supported TypeScript is **7.1**. It is not declared as a peer: this package has a private `typescript` dependency
+(TypeScript 6, for the `@eslint-react` plugin, which still needs the classic compiler API), and pnpm would treat a peer
+of the same name as that dependency. The fixture in this repo typechecks against 7.1 in CI.
+
+Every lint plugin is a regular dependency of this package and resolves from here — consumers never declare plugins.
+Plugin versions are owned and tested in this repo and arrive via ordinary `@signmax/config` releases. Upgrading from
+4.x: [docs/migrations/5.0.0.md](docs/migrations/5.0.0.md).
 
 ### Ruby
 
@@ -42,31 +47,36 @@ inherit_gem:
     - rubocop.rails.yml
 ```
 
-### Prettier
+### oxfmt
 
-The easiest way to use this config is in your `package.json`:
+Create an `oxfmt.config.ts` file in your project root:
 
-```json
-"prettier": "@signmax/config/prettier"
+```ts
+import { config } from "@signmax/config/oxfmt"
+
+export default config
 ```
+
+Run `oxfmt` to format and `oxfmt --check` in CI.
 
 <details>
-  <summary>Customizing Prettier</summary>
+  <summary>Customizing oxfmt</summary>
 
-If you want to customize things, you should probably just copy/paste the built-in config. But if you really want, you
-can override it using regular JavaScript stuff.
+The config is a plain object; spread it and override what you need. With Tailwind 4, point class sorting at your CSS
+entry so custom utilities and theme tokens sort by their real position:
 
-Create a `.prettierrc.js` file in your project root with the following content:
+```ts
+import { config } from "@signmax/config/oxfmt"
 
-```js
-import defaultConfig from "@signmax/config/prettier"
-
-/** @type {import("prettier").Options} */
 export default {
-  ...defaultConfig,
-  // .. your overrides here...
+  ...config,
+  sortTailwindcss: { ...config.sortTailwindcss, stylesheet: "./app/styles/index.css" },
+  ignorePatterns: [...config.ignorePatterns, "app/api/generated/**"],
 }
 ```
+
+`ignorePatterns` resolve from your config file's directory. See the
+[oxfmt config reference](https://oxc.rs/docs/guide/usage/formatter/config-file-reference.html).
 
 </details>
 
@@ -100,22 +110,42 @@ Learn more from [the TypeScript docs here](https://www.typescriptlang.org/tsconf
 
 </details>
 
-### ESLint
+### oxlint
 
-Create a `eslint.config.js` file in your project root with the following content:
+Create an `oxlint.config.ts` file in your project root:
 
-```js
-import { config as defaultConfig } from "@signmax/config/eslint"
+```ts
+import { config } from "@signmax/config/oxlint"
+import { defineConfig } from "oxlint"
 
-/** @type {import("eslint").Linter.Config[]} */
-export default [...defaultConfig]
+export default defineConfig({ extends: [config] })
 ```
 
-<details>
-  <summary>Customizing ESLint</summary>
+Run `oxlint --max-warnings 0`. Type-aware rules (`typescript/no-floating-promises`, `typescript/no-misused-promises`)
+read your `tsconfig.json` through tsrs.
 
-Learn more from
-[the Eslint docs here](https://eslint.org/docs/latest/extend/shareable-configs#overriding-settings-from-shareable-configs).
+<details>
+  <summary>Customizing oxlint</summary>
+
+Add your own `rules`, `overrides` and `ignorePatterns` next to `extends`. Use `excludeFiles` (not `ignores`) to skip
+files inside an override, and brace globs (`**/*.{ts,tsx}`) — oxlint's glob matcher has no `?(x)`-style extglobs, and an
+unsupported pattern silently matches nothing.
+
+```ts
+export default defineConfig({
+  extends: [config],
+  ignorePatterns: ["app/api/generated/**"],
+  overrides: [
+    {
+      files: ["**/*.test.{ts,tsx}"],
+      rules: { "vitest/expect-expect": ["error", { assertFunctionNames: ["expect", "expect*"] }] },
+    },
+  ],
+})
+```
+
+`eslint-disable` comments keep working, including the `@typescript-eslint/` and `jsx-a11y-x/` rule prefixes. See the
+[oxlint config reference](https://oxc.rs/docs/guide/usage/linter/config-file-reference.html).
 
 </details>
 

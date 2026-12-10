@@ -2,6 +2,25 @@
 
 ### Unreleased
 
+Upgrade guide: [docs/migrations/5.0.0.md](docs/migrations/5.0.0.md).
+
+- feat!: Replace ESLint with oxlint. `@signmax/config/eslint` is removed; extend `@signmax/config/oxlint` from an
+  `oxlint.config.ts`. The rule set is ported rule by rule (ESLint core, typescript-eslint, React hooks, JSX a11y,
+  import, vitest run natively; `@eslint-react`, testing-library and jest-dom run as oxlint JS plugins). Existing
+  `eslint-disable` comments keep working.
+- feat!: Replace Prettier with oxfmt. `@signmax/config/prettier` is removed; re-export `@signmax/config/oxfmt` from an
+  `oxfmt.config.ts`. Tailwind class sorting is built in; `tailwindStylesheet` becomes `sortTailwindcss.stylesheet`.
+- feat!: Support TypeScript 7.1. Type-aware rules (`no-floating-promises`, `no-misused-promises`) run on tsrs, a new
+  peer dependency. `typescript` is no longer a peer; `@eslint-react` gets a private TypeScript 6 through a
+  `@typescript/typescript6` alias.
+- feat!: Peer dependencies are now `oxlint`, `oxfmt` and `tsrs`; `eslint` and `prettier` are no longer needed.
+- feat!: Drop `@eslint-react/no-leaked-conditional-rendering` (needs type information oxlint does not give JS plugins),
+  `import/order` (no oxlint equivalent; oxfmt import sorting is planned for 5.1), and `no-undef` /
+  `no-useless-assignment` (nursery-only in oxlint).
+- fix: The Tailwind attribute pattern `.*[cC]lassName` never matched (prettier-plugin-tailwindcss needs regexes wrapped
+  in slashes). 5.0 sorts `class` and `className` only, which is what 4.x did in practice.
+- chore: Drop the vendored `ignored` Prettier parser; oxfmt's `ignorePatterns` leaves the pnpm manifests alone.
+
 ### [4.0.1] - 2026-11-11
 
 - fix: `.filter(Boolean)` narrows arrays of objects again. 4.0.0 vendored ts-reset 0.7.0's `filter` override verbatim,

@@ -8,5 +8,6 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "include": ["src"]
+  "include": ["src", "oxlint.config.ts", "oxfmt.config.ts"],
+  "exclude": ["src/**/*.test.tsx"]
 }

@@ -16,69 +16,71 @@ major-gated); three things stay manual on an image PR:
 
 ## 2. peerDependencies are the consumer contract
 
-`eslint ^9.30.0`, `prettier ^3.6.0` and `typescript >=5.9 <6.1` are the whole peer surface. Renovate widens peer ranges
-instead of bumping them, so in-range minors raise no PR — they arrive only through `lockFileMaintenance` — and a major
-surfaces as a widen (`^9.30.0` → `^9.30.0 || ^10.0.0`) on the same branch as the root + fixture pin bumps.
+`oxlint ^1.97.0`, `oxfmt ^0.82.0` and `tsrs >=7.1.0-rc.1 <7.2.0` are the whole peer surface. Renovate widens peer ranges
+instead of bumping them, so in-range releases raise no PR — they arrive only through `lockFileMaintenance` — and an
+out-of-range release surfaces as a widen on the same branch as the root + fixture pin bumps. A caret on a 0.x version
+locks the minor, so **every oxfmt minor is a widen PR**: oxfmt is pre-1.0 and a minor can change formatting output.
+
+`typescript` is deliberately **not** a peer (§12): the supported compiler (7.1) is documented in the README and
+exercised by the fixture instead. `tsrs` is a peer, not a dependency, because oxlint finds it through the consumer's
+`node_modules/.bin` (§13), and its range tracks the TypeScript minor it ports.
 
 **Raising a floor or narrowing a range is a breaking change of this package** (2.0.0 shipped one as a major with
-`feat!:` entries), never routine maintenance. A peer-CLI major is only mergeable once the whole plugin roster declares
-support for it — the widen PR carries just the CLI and fails CI until the plugins catch up; the actual move is a
-coordinated bump across the roster (§3).
+`feat!:` entries), never routine maintenance. A peer-CLI major is only mergeable once the JS plugins still load under it
+(§3) — the widen PR carries just the CLI and CI decides.
 
-## 3. The plugin roster is the product, and it is loaded by export path
+## 3. The rule list is the product, and oxlint.js names every rule
 
-The 13 exact pins in `dependencies` resolve from this package (since 2.0.0), so a bump changes what every consumer lints
-with. `eslint.js` reads a specific export path from most of them:
+`oxlint.js` lists each rule by name with its severity and options. Nothing is read from a plugin's preset at runtime, so
+a plugin's preset changing upstream changes nothing here until someone ports it — and a renamed or removed **rule** is
+the failure mode: oxlint refuses the whole config (`Failed to parse oxlint configuration file`), so every consumer's
+`oxlint` exits before linting. The same happens when an oxlint release drops a rule **option** the config passes (4.x's
+`fixable` and `includeRoles` were both rejected during the 5.0 migration). `pnpm lint` here is the cheap check.
 
-| package                         | path `eslint.js` depends on                                    |
-| ------------------------------- | -------------------------------------------------------------- |
-| `@eslint/js`                    | `.configs.recommended`                                         |
-| `eslint-plugin-prettier`        | `eslint-plugin-prettier/recommended` (subpath export)          |
-| `@eslint-react/eslint-plugin`   | `.configs["recommended-type-checked"]`, `.configs.recommended` |
-| `eslint-plugin-jsx-a11y-x`      | `.configs.recommended`                                         |
-| `eslint-plugin-testing-library` | `.configs["flat/react"]`, `.configs["flat/dom"]`               |
-| `eslint-plugin-jest-dom`        | `.configs["flat/recommended"]`                                 |
-| `@vitest/eslint-plugin`         | `.configs.recommended.rules`                                   |
-| `typescript-eslint`             | `.config()`, `.configs.recommended`, `.parser`                 |
+The rules come from two places:
 
-The rest — `eslint-plugin-import-x`, `eslint-plugin-react-hooks`, `globals` — are used via their default export with
-rules named individually, so a renamed or removed **rule** is the failure mode there.
+| source                                           | rules                                                                        |
+| ------------------------------------------------ | ---------------------------------------------------------------------------- |
+| oxlint native (versioned with the `oxlint` peer) | ESLint core, `typescript/*`, `react/*`, `jsx-a11y/*`, `import/*`, `vitest/*` |
+| JS plugins (exact pins in `dependencies`)        | `@eslint-react/*`, `testing-library/*`, `jest-dom/*`                         |
 
-A plugin can also break on the **eslint** side: eslint 10 removed the deprecated `context` methods, and
-`eslint-plugin-react` 7.37.5 still called `context.getFilename()` while detecting the React version
-(jsx-eslint/eslint-plugin-react#4018 — fixed upstream, never released). 2.0.0 shimmed around it by resolving the React
-version here; 3.0.0 removed both the shim and the plugin (§11). `@eslint-react` detects the version the same way the
-shim did — `createRequire(process.cwd())("react")` with a fallback — so a consumer without React installed still loads
-the config. Since 4.0.0 swapped `eslint-plugin-jsx-a11y` (peers stopped at eslint 9) for `eslint-plugin-jsx-a11y-x`
-(§11), every plugin in the roster declares an eslint peer range that includes 10.
+The native rules port typescript-eslint, eslint-plugin-react-hooks, eslint-plugin-jsx-a11y-x, eslint-plugin-import-x and
+@vitest/eslint-plugin; the comments in `oxlint.js` name which preset each block reproduces. A port can differ from its
+source in defaults or options; check a port's rule page against the original before trusting that a 4.x behaviour
+carried over.
 
-A major that moves one of those paths **fails the config load**: every consumer's `eslint .` exits with a config error,
-not a rule warning. Same failure when a plugin's own `eslint` peer no longer matches the eslint we resolve.
-`tests/configs.test.js` asserts the exact roster (name **and** loaded object) — `pnpm test` is the cheap check, the
-`ci.yml` fixture job the expensive one.
+**A JS plugin that fails to load does not fail the run.** oxlint reports an empty `0:0` warning for the file and drops
+every JS-plugin diagnostic in it, including other plugins'. The cause in the 5.0 migration was one rule calling
+typescript-eslint's `getParserServices` — oxlint gives JS plugins no type information, which is why
+`@eslint-react/no-leaked-conditional-rendering` is off and type-aware JS plugin rules can never be enabled. The `ci.yml`
+fixture job asserts one diagnostic per JS plugin, so a silently dead plugin fails CI; `tests/configs.test.js` asserts
+the roster and that each path imports.
 
-Each plugin arrives in its own PR for every update type — deliberately no roster group: each can only break the config
-load on its own, and a group lets one broken plugin block the rest. Two cross-checks for the brief: on a `typescript`
-bump, the TS range the current `typescript-eslint` supports (an unsupported TS only prints a warning, but can change
-rule behaviour); on an eslint major, every plugin's eslint peer range (§2).
+Each plugin arrives in its own PR for every update type — deliberately no group: each can only break on its own. On an
+`oxlint` bump, read the changelog for renamed rules and options; on a JS plugin bump, check it still loads under the
+`eslint` pinned in `dependencies` (the plugins peer on it) and under TypeScript 6 (§12).
 
-## 4. Prettier plugins are resolved from this package, not the consumer
+## 4. JS plugins are resolved from this package, not the consumer
 
-`prettier.js` resolves both its plugins via `import.meta.resolve` — `file://` URLs anchored on this package. Bare names
-would resolve from the consumer's context, the phantom-dependency setup 2.0.0 removed. `tests/configs.test.js` asserts
-both are `file://` URLs and importable.
+`oxlint.js` passes each JS plugin as an absolute path (`fileURLToPath(import.meta.resolve(…))`) anchored on this
+package. oxlint resolves a bare `jsPlugins` name from the consumer's config file, where these packages are not
+installed, and fails with `Cannot find module` — the same phantom-dependency problem 2.0.0 removed for Prettier plugins.
+`tests/configs.test.js` asserts every entry is an absolute, existing, importable path.
 
-The two resolve differently now: `prettier-plugin-tailwindcss` is a pin in `dependencies`, while the `ignored` parser is
-**vendored** as `./prettier-ignored-plugin.js` (§11). A relative specifier means it must stay inside the published
-tarball — `files: ["*.js"]` covers it, and `npm pack --dry-run` is the check if that list is ever narrowed. It bypasses
-the `exports` map (prettier `import()`s the URL directly), so it needs no export entry.
+Two copies of this package in one lint run register the same plugin name twice
+(`Plugin name '@eslint-react' is already registered`). That is why the root `lint` script passes
+`--config oxlint.config.ts`: without it oxlint also loads `fixture/oxlint.config.ts`, whose `@signmax/config` is a
+separate `file:..` copy. A consumer monorepo resolving one version for every workspace has one copy; two versions side
+by side would hit the same error.
 
-The globs routed to `parser: "ignored"` are `**/pnpm-lock.yaml` and `**/pnpm-workspace.yaml`; a manifest that prettier's
-yaml parser rewrites is exactly the churn this avoids, so the round-trip is asserted in `tests/configs.test.js` rather
-than assumed.
+oxfmt needs no plugins. Its `ignorePatterns` (the pnpm manifests, formerly the vendored `ignored` Prettier parser)
+resolve from the directory of the config file oxfmt loads, which is the consumer's, so a spread shared object works.
+Tailwind sorting is built into oxfmt; a consumer on Tailwind 4 with custom tokens sets `sortTailwindcss.stylesheet`, and
+with it set, ds9 classes sorted identically to prettier-plugin-tailwindcss in phase-1 trials.
 
-The `prettier-plugin-tailwindcss` version decides which Tailwind major it can sort classes for, and consumers sit on
-both majors. Check its supported Tailwind range on a major; the formatting churn lands in consumers, not here.
+Both tools also pick up nested config files, and a nested oxfmt config wins over the root's `ignorePatterns`: a plain
+`oxfmt` at the root formats `fixture/` with `fixture/oxfmt.config.ts` and erases its deliberate formatting errors. The
+root `format` script therefore passes `--config oxfmt.config.ts` too, which turns nested lookup off.
 
 ## 5. Merging ≠ releasing, and one release is two artifacts
 
@@ -119,9 +121,9 @@ themselves never move except by hand. Consequences:
 ## 7. The fixture is a second workspace root whose pins must match the root's
 
 `fixture/` has its own `pnpm-workspace.yaml`, lockfile and `allowBuilds`; it consumes this package as `file:..` (skipped
-by Renovate) and pins `eslint`, `prettier` and `typescript` at the same exact versions as the root. The `ci.yml` fixture
-job asserts specific lint/type errors are still reported, so pin drift means CI verifies a different toolchain than the
-one the package ships against.
+by Renovate) and pins `oxlint`, `oxfmt` and `tsrs` at the same exact versions as the root, plus `typescript` at the 7.1
+version the root's `typescript7` alias resolves (§12). The `ci.yml` fixture job asserts specific lint/type errors are
+still reported, so pin drift means CI verifies a different toolchain than the one the package ships against.
 
 `file:..` is materialized as a **snapshot copy**, not a live symlink: after changing anything in the root package, run
 `pnpm install` in `fixture/` before its checks mean anything locally (CI installs fresh, so it always sees the change).
@@ -134,7 +136,8 @@ install rejects it (`local dependency "@signmax/config" at ".." is outdated` —
 `renovate.json5` re-runs `pnpm install --lockfile-only` in the root and in `fixture/` on every npm branch. Its commands
 only run if they match `allowedCommands` in the CE server config (skyltmax/infra `terraform/main/renovate.tf`); a
 mismatch surfaces as an artifact error on the PR, and the fallback is the same two commands run by hand on the branch.
-Check both lockfiles on every npm PR either way; `fixture/` is `.prettierignore`d and easy to forget.
+Check both lockfiles on every npm PR either way; `fixture/` is excluded from the root's `oxlint.config.ts` and
+`oxfmt.config.ts` and easy to forget.
 
 The same rule also covers pnpm's `packageManagerDependencies` document (the first YAML document in both lockfiles,
 pinning pnpm itself). Renovate's lockfile-maintenance run has been dropping it (PR #59; the pnpm 12 bump in #56 arrived
@@ -190,6 +193,11 @@ and pnpm won't resolve it. For a deliberate early adoption (e.g. an urgent fix),
 `minimumReleaseAgeExclude` entry rather than lowering the global cutoff.
 
 ## 11. Abandonment flags are a prompt, and each one of ours has a standing verdict
+
+**5.0.0 removed ESLint and Prettier.** The `eslint-plugin-jsx-a11y` and `eslint-plugin-react` verdicts below are
+history: oxlint's native `jsx-a11y/*` and `react/*` rules replaced `eslint-plugin-jsx-a11y-x` and
+`eslint-plugin-react-hooks`, and `@eslint-react` continues as a JS plugin (§3). The notes on how `eslint.js` wired them
+describe 4.x.
 
 The dashboard's **Abandoned Dependencies** list is release-inactivity detection (`abandonmentThreshold`, 1 year), not a
 deprecation notice: nothing is wrong with the installed version, and npm carries no notice for any of these. Re-check a
@@ -292,3 +300,41 @@ what a future bump has to preserve:
   checked for unsafe `target="_blank"`. `prop-types` is absent by design, which matched our `OFF`.
 - `fixture/src/ui/card.tsx` carries one deliberate violation per migrated rule, and the `ci.yml` fixture job asserts
   both a plain rule and the type-aware one — that pair is what proves the parser-services wiring above.
+
+## 12. Two TypeScripts: a private 6.0 for the JS plugins, 7.1 everywhere else
+
+TypeScript 7 has no classic compiler API. `@eslint-react` (and typescript-eslint's utils under it and under
+eslint-plugin-testing-library) reads that API when it loads — with 7.1 as the only `typescript` installed it fails with
+`Cannot read properties of undefined (reading 'Intrinsic')`. So this package ships
+
+- **`"typescript": "npm:@typescript/typescript6@6.0.2"` in `dependencies`.** pnpm resolves the JS plugins' `typescript`
+  peer from their parent, which is this package, so they get 6.0 while the consumer's own `tsc` is 7.1. Verified in a
+  consumer-shaped tree: plugin loads, consumer `tsc -v` is 7.1.1-rc.
+- **no `typescript` peer.** pnpm treats a name listed in both `dependencies` and `peerDependencies` as a peer, which
+  would hand the plugins the consumer's 7.1 again.
+- **`"typescript7": "npm:typescript@7.1.1-rc"` in `devDependencies`** for this repo's own `tsc` (the compat package's
+  binary is `tsc6`, so `tsc` is 7.1). Not named `@typescript/native`: typescript-eslint has an optional peer of that
+  name, which pnpm would satisfy with it.
+
+`@typescript/typescript6` trails (6.0.2 vs 6.0.3), and Renovate sees an aliased dependency as the target package. Drop
+the alias once `@eslint-react` and the typescript-eslint utils load against TypeScript 7's API, and then restore a
+`typescript` peer.
+
+## 13. oxlint and oxfmt behaviours that bite
+
+Found during the 5.0 migration; each is either encoded in `oxlint.js` or asserted by a test.
+
+- **Extglobs silently match nothing.** `**/*.ts?(x)` in an override applies to no file. Use brace globs; a test rejects
+  extglob syntax in `oxlint.js`.
+- **Override options need the plugin enabled.** A rule's options in an override are ignored unless that override or the
+  top level enables the rule's plugin. `oxlint.js` enables every plugin at the top level so consumers' own overrides
+  (`assertFunctionNames`, `maxArgs`) take effect; a test asserts no override enables plugins.
+- **`no-restricted-imports` and `@typescript-eslint/no-restricted-imports` are one rule.** A consumer setting both keeps
+  only the later one.
+- **tsrs must be in the consumer's `node_modules/.bin`.** oxlint finds the type-aware executable (`tsrs-lint` or
+  `tsgolint`) there or through `OXLINT_TSGOLINT_PATH`; it cannot come from this package's dependencies.
+- **`typeAware` in an extended config works.** The docs say root config only; `extends` merges it into the root, and the
+  fixture's `no-floating-promises` assertion proves it.
+- **`@oxlint/migrate` output does not load as-is**: it emits options oxlint rejects, keeps extglobs and drops `ignores`
+  inside entries instead of writing `excludeFiles`. Port by hand.
+- **oxfmt sorts `package.json` by default** (`sortPackageJson: false` here) and has no regex Tailwind attributes.

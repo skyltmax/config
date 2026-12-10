@@ -59,10 +59,10 @@ under-label breaking changes, and "breaking" here also depends on how _consumers
 product (§3). The config carries no risk heuristics beyond major-gating; the brief is the gate.
 
 - **Early Monday (00:00–03:59, Europe/Tallinn):** the batch arrives, one PR per dependency. The only groups are the
-  preset monorepo sets (react + `@types/react`; `vitest`), the `oxc` group (`oxlint`, `oxfmt`, set in `renovate.json5`)
-  and `harbor images`. Majors — including `engines` floor-raises, which only surface as majors — queue on the Dependency
-  Dashboard. Default rate limits (2 PRs/hour in the 4-hour window) can spill a big week to next Monday; the dashboard's
-  checkboxes force-create.
+  preset monorepo sets (react + `@types/react`; `vitest`), the `oxc` group (`oxlint`, `oxfmt`), the
+  `typescript 7 and tsrs` group (both set in `renovate.json5`) and `harbor images`. Majors — including `engines`
+  floor-raises, which only surface as majors — queue on the Dependency Dashboard. Default rate limits (2 PRs/hour in the
+  4-hour window) can spill a big week to next Monday; the dashboard's checkboxes force-create.
 - **No automerge, anywhere.** Every PR — including lockfile maintenance — waits for a brief + a human.
 
 ### Working a batch
@@ -88,9 +88,10 @@ product (§3). The config carries no risk heuristics beyond major-gating; the br
    does not — §6), the workflows yield actions _and_ `uses-with` versions, and the devcontainer pin extracts.
 2. **Grouping:** `--dry-run=lookup` prints a branch per update. Expected shape: `oxlint`/`oxfmt` + fixture pins on one
    `oxc` branch (`renovate.json5` groups them; an out-of-range release also carries the peer widen, §2); the
-   `typescript7` alias and the fixture's `typescript` pin together (same package); `tsrs` + fixture pin on its own
-   branch; each JS plugin on its own branch. A same-version pair (react/`@types/react`) arriving split means a preset
-   group stopped matching.
+   `typescript7` alias, the fixture's `typescript` and both `tsrs` pins on one `typescript-7-and-tsrs` branch, with a
+   new TypeScript minor held for Dependency Dashboard approval; the `@typescript/typescript6` alias on its own
+   `typescript-6.x` branch, always held for approval (§12); each JS plugin on its own branch. A same-version pair
+   (react/`@types/react`) arriving split means a preset group stopped matching.
 3. **Peer ranges:** peers widen, so peer-CLI minors raise no PR — they flow via `lockFileMaintenance`. A PR that narrows
    or raises a peer floor is a breaking release, never routine (§2).
 4. **Ruby:** no per-gem PRs at all — every gem, including the gemspec-declared ones, moves inside the weekly

@@ -324,9 +324,13 @@ eslint-plugin-testing-library) reads that API when it loads — with 7.1 as the 
   binary is `tsc6`, so `tsc` is 7.1). Not named `@typescript/native`: typescript-eslint has an optional peer of that
   name, which pnpm would satisfy with it.
 
-`@typescript/typescript6` trails (6.0.2 vs 6.0.3), and Renovate sees an aliased dependency as the target package. Drop
-the alias once `@eslint-react` and the typescript-eslint utils load against TypeScript 7's API, and then restore a
-`typescript` peer.
+`@typescript/typescript6` trails (6.0.2 vs 6.0.3), and Renovate sees an aliased dependency as the target package
+(`packageName` `@typescript/typescript6`, `depName` `typescript`). `renovate.json5` gives it its own branch and holds
+every update for Dependency Dashboard approval, because each bump changes the compiler the JS plugins load in every
+consumer. The 7.1 side (`typescript7`, the fixture's `typescript`, both `tsrs` pins) is one group, and a new TypeScript
+minor there waits for approval too: it moves the supported compiler and widens the `tsrs` peer, a breaking release (§2).
+Rules for the fixture's `typescript` match by file, since the root's `typescript` is the 6.0 alias. Drop the alias once
+`@eslint-react` and the typescript-eslint utils load against TypeScript 7's API, and then restore a `typescript` peer.
 
 ## 13. oxlint and oxfmt behaviours that bite
 

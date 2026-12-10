@@ -30,6 +30,42 @@
       groupName: "oxc",
     },
 
+    // --- TypeScript 7 and tsrs move together (INTERACTIONS §2, §12) ---
+    // tsrs ports one TypeScript minor (7.1.0-rc.N tracks 7.1), and consumers pin it next to `typescript`; the root
+    // `typescript7` alias, the fixture's `typescript` and both tsrs pins land on one branch so the fixture job checks the
+    // pair the package ships against. The fixture `typescript` is matched by file: the root's `typescript` is the
+    // TypeScript 6 alias below, which must not join this group.
+    {
+      matchManagers: ["npm"],
+      matchDepNames: ["typescript7", "tsrs"],
+      groupName: "typescript 7 and tsrs",
+    },
+    {
+      matchManagers: ["npm"],
+      matchFileNames: ["fixture/package.json"],
+      matchDepNames: ["typescript"],
+      groupName: "typescript 7 and tsrs",
+    },
+    // A new TypeScript minor moves the supported compiler and widens the tsrs peer range, which is a breaking release of
+    // this package (§2), so it waits for approval on the Dependency Dashboard. Patches and release candidates within the
+    // minor do not.
+    {
+      matchManagers: ["npm"],
+      matchPackageNames: ["typescript", "tsrs"],
+      matchUpdateTypes: ["minor"],
+      dependencyDashboardApproval: true,
+    },
+
+    // --- the private TypeScript 6 is shipped to consumers (INTERACTIONS §12) ---
+    // `"typescript": "npm:@typescript/typescript6@…"` sits in `dependencies`, so every bump changes the compiler the JS
+    // plugins load in every consumer. It gets its own branch, after approval, and stays out of the org's non-major group.
+    {
+      matchManagers: ["npm"],
+      matchPackageNames: ["@typescript/typescript6"],
+      groupName: null,
+      dependencyDashboardApproval: true,
+    },
+
     // --- ruby-version in the workflows stays at minor precision (INTERACTIONS §9) ---
     // `ruby-version: "4.0"` makes ruby/setup-ruby float patches; Renovate would rewrite it to a full patch version.
     {

@@ -11,7 +11,7 @@ Based on <a href="https://github.com/epicweb-dev/config">@epic-web/config</a>.
 ### JavaScript/TypeScript
 
 ```bash
-pnpm add -D @signmax/config oxlint oxfmt tsrs typescript@7.1
+pnpm add -D @signmax/config oxlint oxfmt tsrs typescript@7.1.1-rc
 ```
 
 The four CLIs live in your project root so their binaries and your editor's Oxc extension can find them. `oxlint`,
@@ -20,7 +20,9 @@ oxlint's type-aware rules on its own TypeScript 7.1 compiler; oxlint looks for i
 
 The supported TypeScript is **7.1**. It is not declared as a peer: this package has a private `typescript` dependency
 (TypeScript 6, for the `@eslint-react` plugin, which still needs the classic compiler API), and pnpm would treat a peer
-of the same name as that dependency. The fixture in this repo typechecks against 7.1 in CI.
+of the same name as that dependency. The fixture in this repo typechecks against 7.1 in CI. 5.0.0 ships ahead of
+TypeScript 7.1 stable, on `7.1.1-rc` and tsrs `7.1.0-rc`; once 7.1 is stable, install `typescript@7.1` instead. The
+`tsrs` peer range already accepts the stable 7.1 releases.
 
 Every lint plugin is a regular dependency of this package and resolves from here — consumers never declare plugins.
 Plugin versions are owned and tested in this repo and arrive via ordinary `@signmax/config` releases. Upgrading from

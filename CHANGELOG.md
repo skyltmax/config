@@ -2,7 +2,10 @@
 
 ### Unreleased
 
-Upgrade guide: [docs/migrations/5.0.0.md](docs/migrations/5.0.0.md).
+### [5.0.0] - 2026-12-10
+
+Upgrade guide: [docs/migrations/5.0.0.md](docs/migrations/5.0.0.md). Released ahead of TypeScript 7.1 stable: it is
+tested on TypeScript `7.1.1-rc` and tsrs `7.1.0-rc.1`, and the `tsrs` peer range accepts the stable 7.1 releases.
 
 - feat!: Replace ESLint with oxlint. `@signmax/config/eslint` is removed; extend `@signmax/config/oxlint` from an
   `oxlint.config.ts`. The rule set is ported rule by rule (ESLint core, typescript-eslint, React hooks, JSX a11y,

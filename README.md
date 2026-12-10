@@ -168,6 +168,7 @@ How to release:
 1. Update versions:
    - `package.json`: `"version": "x.y.z"`
    - `lib/skyltmax_config/version.rb`: `VERSION = "x.y.z"`
+   - `Gemfile.lock`: run `bundle lock` so the path gem's version matches, or CI's frozen bundle install fails
 2. Commit and push changes.
 3. Create a Git tag vX.Y.Z and a GitHub Release for that tag (or run the "Publish release" workflow with that ref).
 

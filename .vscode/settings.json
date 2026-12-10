@@ -1,7 +1,0 @@
-{
-  // Same as the --config flags in the lint and format scripts: without them the Oxc extension also loads the nested
-  // fixture/ configs, whose separate file:.. copy of this package registers @eslint-react twice and fails the linter
-  // (docs/upgrades/INTERACTIONS.md §4).
-  "oxc.configPath": "${workspaceFolder}/oxlint.config.ts",
-  "oxc.fmt.configPath": "${workspaceFolder}/oxfmt.config.ts"
-}

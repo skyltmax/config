@@ -83,8 +83,12 @@ Both tools also pick up nested config files, and a nested oxfmt config wins over
 root `format` script therefore passes `--config oxfmt.config.ts` too, which turns nested lookup off.
 
 The Oxc VS Code extension (devcontainer build 42 onwards) discovers nested configs the same way and fails with the same
-`already registered` error in its output channel. `.vscode/settings.json` sets `oxc.configPath` and `oxc.fmt.configPath`
-to the root configs, the editor's equivalent of the two `--config` flags; change them together.
+`already registered` error in its output channel. `.devcontainer/devcontainer.json` sets `oxc.configPath` and
+`oxc.fmt.configPath` to the root configs, the editor's equivalent of the two `--config` flags; change them together. Two
+traps: the Coder template merges `customizations.vscode.settings` into the machine settings with a strict JSON parser,
+so a comment anywhere in `devcontainer.json` silently skips the merge (`devcontainer.json unreadable` in
+`/tmp/coder-script-*.log`); and the paths stay relative, because extension 1.64.2 hands `${workspaceFolder}` to the
+language server unexpanded.
 
 ## 5. Merging ≠ releasing, and one release is two artifacts
 

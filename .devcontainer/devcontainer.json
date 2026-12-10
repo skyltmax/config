@@ -17,6 +17,12 @@
   "customizations": {
     "coder": {
       "autoStart": true
+    },
+    "vscode": {
+      "settings": {
+        "oxc.configPath": "oxlint.config.ts",
+        "oxc.fmt.configPath": "oxfmt.config.ts"
+      }
     }
   },
   "onCreateCommand": ".devcontainer/boot.sh"

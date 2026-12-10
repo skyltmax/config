@@ -82,6 +82,10 @@ Both tools also pick up nested config files, and a nested oxfmt config wins over
 `oxfmt` at the root formats `fixture/` with `fixture/oxfmt.config.ts` and erases its deliberate formatting errors. The
 root `format` script therefore passes `--config oxfmt.config.ts` too, which turns nested lookup off.
 
+The Oxc VS Code extension (devcontainer build 42 onwards) discovers nested configs the same way and fails with the same
+`already registered` error in its output channel. `.vscode/settings.json` sets `oxc.configPath` and `oxc.fmt.configPath`
+to the root configs, the editor's equivalent of the two `--config` flags; change them together.
+
 ## 5. Merging ≠ releasing, and one release is two artifacts
 
 A merged PR only changes `main`. Consumers get it when a GitHub Release is cut: `release.yml` publishes
